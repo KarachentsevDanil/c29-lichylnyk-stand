@@ -49,6 +49,9 @@ services:
       - lgtm-data:/data
       - ops-secrets:/run/ops-secrets:ro
       - ./observability/otelcol-config.yaml:/otel-lgtm/otelcol-config.yaml:ro
+      - ./observability/prometheus.yaml:/otel-lgtm/prometheus.yaml:ro
+      - ./observability/slo/generated:/otel-lgtm/slo-rules:ro
+      - ./observability/grafana/provisioning/alerting:/otel-lgtm/grafana/conf/provisioning/alerting:ro
     healthcheck:
       test: ["CMD", "/otel-lgtm/docker/healthcheck.sh"]
       interval: 5s
@@ -80,6 +83,23 @@ services:
       - ./stubs/provider-svitloenerho:/stub:ro
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3180/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 5s
+      timeout: 2s
+      retries: 10
+
+  # Приймач сповіщень Grafana; payload-и пише в run/alerts/ від імені користувача хоста.
+  alert-sink:
+    image: node:22-slim
+    command: ["node", "/stub/server.mjs"]
+    user: "${STAND_UID:-1000}:${STAND_GID:-1000}"
+    environment:
+      PORT: "3190"
+      ALERTS_DIR: /alerts
+    volumes:
+      - ./stubs/alert-sink:/stub:ro
+      - ./run/alerts:/alerts
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3190/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
       interval: 5s
       timeout: 2s
       retries: 10
@@ -133,6 +153,7 @@ services:
   load:
     image: ${K6_IMAGE:-grafana/k6:2.4.0}
     profiles: ["load"]
+    user: "${STAND_UID:-1000}:${STAND_GID:-1000}"
     volumes:
       - ./load/k6:/scripts:ro
       - ./run:/run-out

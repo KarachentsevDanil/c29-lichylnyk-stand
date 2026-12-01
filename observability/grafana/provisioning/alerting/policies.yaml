@@ -1,0 +1,9 @@
+# Провіжинінг перезаписує все дерево політик: на свіжому стенді іншого немає.
+apiVersion: 1
+policies:
+  - orgId: 1
+    receiver: alert-sink
+    group_by: [alertname]
+    group_wait: 5s
+    group_interval: 1m
+    repeat_interval: 4h

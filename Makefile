@@ -10,12 +10,16 @@ IMAGES := payments/v3.15.1 provider-gw/v4.6.3 provider-gw/v4.7.0 receipts/v2.8.4
 # ID стенду (він же RUN_ID прогону): створює make up, читається з run/stand-id.
 export STAND_ID = $(shell cat run/stand-id 2>/dev/null)
 
-CORE := lgtm postgres provider-svitloenerho provider-gw payments receipts
+# Файли в run/ контейнери пишуть від імені користувача хоста (на Linux інакше вони належали б root).
+export STAND_UID := $(shell id -u)
+export STAND_GID := $(shell id -g)
 
-.PHONY: pull build up down reset ps admin-password load-smoke
+CORE := lgtm alert-sink postgres provider-svitloenerho provider-gw payments receipts
+
+.PHONY: pull build up down reset ps admin-password load-smoke slo alerts
 
 pull: build
-	$(COMPOSE) pull secrets-init lgtm postgres provider-svitloenerho
+	$(COMPOSE) pull secrets-init lgtm alert-sink postgres provider-svitloenerho
 	$(COMPOSE) --profile load pull load
 
 build:
@@ -34,6 +38,7 @@ run/stand-id:
 	@echo "$$(date -u +%Y%m%d)-$$(od -An -N3 -tx1 /dev/urandom | tr -d ' \n')" > $@
 
 up: run/stand-id
+	@mkdir -p run/alerts
 	$(COMPOSE) up -d --wait $(CORE)
 	$(COMPOSE) --profile tools run --rm seed
 	@echo "Стенд $(STAND_ID): Grafana на http://localhost:$${GRAFANA_PORT:-3300} (admin; пароль — make admin-password)"
@@ -59,3 +64,14 @@ load-smoke:
 	$(COMPOSE) --profile load run --rm load run --quiet \
 	  -e RATE=$(RATE) -e DURATION=$(DURATION) -e OFFSET=$(OFFSET) -e RUN_ID=$(STAND_ID) \
 	  --summary-export /run-out/smoke-$(RATE)-$$(date -u +%H%M%S).json /scripts/smoke.js
+
+# Записи SLO для Prometheus зі спеки Sloth (потрібно тільки після зміни спеки; результат комітимо).
+# Алерт-правила Sloth не генеруємо: page-правило живе в Grafana (observability/grafana/provisioning/alerting).
+SLOTH_IMAGE ?= ghcr.io/slok/sloth:v0.16.0
+slo:
+	docker run --rm -v "$(CURDIR)/observability/slo:/slo" $(SLOTH_IMAGE) generate --no-log --disable-alerts \
+	  -i /slo/payments-confirm.sloth.yaml -o /slo/generated/payments-confirm.rules.yaml
+
+# Сповіщення, які отримав приймач alert-sink.
+alerts:
+	@ls -1 run/alerts 2>/dev/null || echo "Сповіщень немає"

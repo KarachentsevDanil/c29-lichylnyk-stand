@@ -1,0 +1,38 @@
+# SLO оплати рахунку. Правила для Prometheus генерує Sloth: make slo.
+version: "prometheus/v1"
+service: "payments"
+labels:
+  team: payments
+slos:
+  - name: "confirm-availability"
+    objective: 99.5
+    description: "Частка відповідей 5xx на POST /payments/confirm."
+    sli:
+      events:
+        # Серія з кодом 5xx з'являється лише після першої помилки; до того частка — 0, а не «немає даних».
+        error_query: sum(rate(http_server_request_duration_seconds_count{service_name="payments",http_route="/payments/confirm",http_response_status_code=~"5.."}[{{.window}}])) or vector(0)
+        total_query: sum(rate(http_server_request_duration_seconds_count{service_name="payments",http_route="/payments/confirm"}[{{.window}}]))
+    alerting:
+      name: PaymentsConfirmAvailability
+      page_alert:
+        labels:
+          severity: page
+      ticket_alert:
+        labels:
+          severity: ticket
+
+  - name: "confirm-latency"
+    objective: 98
+    description: "Частка запитів POST /payments/confirm, довших за 2 с."
+    sli:
+      events:
+        error_query: |
+          sum(rate(http_server_request_duration_seconds_count{service_name="payments",http_route="/payments/confirm"}[{{.window}}]))
+          -
+          sum(rate(http_server_request_duration_seconds_bucket{service_name="payments",http_route="/payments/confirm",le="2"}[{{.window}}]))
+        total_query: sum(rate(http_server_request_duration_seconds_count{service_name="payments",http_route="/payments/confirm"}[{{.window}}]))
+    alerting:
+      page_alert:
+        disable: true
+      ticket_alert:
+        disable: true

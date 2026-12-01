@@ -1,0 +1,44 @@
+# Page-правило SLO доступності POST /payments/confirm (SLO 99.5%).
+# Вираз — гілка 14.4× з алерту Sloth (observability/slo): частка 5xx понад 7.2% і за 5 хв, і за 1 год.
+# Гілки 6× і ticket не провіжинимо: на свіжому стенді вікна 6 год, 1 д і 3 д містять ті самі
+# хвилини даних, що й 1 год, і спрацювали б раніше за 14.4×.
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: slo-payments
+    folder: SLO
+    interval: 30s
+    rules:
+      - uid: payments-confirm-page
+        title: PaymentsConfirmAvailability
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              range: false
+              expr: |
+                max(slo:sli_error:ratio_rate5m{sloth_id="payments-confirm-availability", sloth_service="payments", sloth_slo="confirm-availability"} > (14.4 * 0.005)) without (sloth_window)
+                and
+                max(slo:sli_error:ratio_rate1h{sloth_id="payments-confirm-availability", sloth_service="payments", sloth_slo="confirm-availability"} > (14.4 * 0.005)) without (sloth_window)
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+        for: 2m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: page
+          service: payments
+          team: payments
+        annotations:
+          runbook_url: https://github.com/KarachentsevDanil/c29-lichylnyk/blob/main/docs/runbooks/payments-availability.md
+          summary: "Burn rate доступності POST /payments/confirm ≥ 14.4× (1 год і 5 хв), SLO 99.5%"
