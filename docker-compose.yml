@@ -1,0 +1,144 @@
+# Стенд «Лічильник». Запуск — через make (make up), не напряму:
+# Makefile передає STAND_ID і версії сервісів.
+# На хост публікується тільки Grafana (127.0.0.1). Prometheus, Loki, Tempo, OTLP і сервіси
+# лишаються у внутрішній мережі lichylnyk_default.
+name: lichylnyk
+
+x-service-env: &service-env
+  PGHOST: postgres
+  PGPORT: "5432"
+  PGUSER: lichylnyk
+  PGPASSWORD: lichylnyk
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
+  OTEL_METRIC_EXPORT_INTERVAL: "10000"
+  OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=stand,stand.run_id=${STAND_ID:?STAND_ID не задано — запускай через make up}
+
+services:
+  secrets-init:
+    image: node:22-slim
+    # Пароль admin Grafana генерується один раз і живе тільки в томі ops-secrets.
+    command:
+      - sh
+      - -c
+      - |
+        f=/secrets/grafana-admin-password
+        if [ ! -s "$$f" ]; then
+          node -e 'process.stdout.write(require("crypto").randomBytes(18).toString("base64url"))' > "$$f"
+          chmod 0444 "$$f"
+        fi
+    volumes:
+      - ops-secrets:/secrets
+    restart: "no"
+
+  lgtm:
+    image: ${LGTM_IMAGE:-grafana/otel-lgtm:0.41.2}
+    depends_on:
+      secrets-init:
+        condition: service_completed_successfully
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_SECURITY_ADMIN_PASSWORD: $$__file{/run/ops-secrets/grafana-admin-password}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_SERVER_ROOT_URL: http://localhost:${GRAFANA_PORT:-3300}
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3300}:3000"
+    volumes:
+      - lgtm-data:/data
+      - ops-secrets:/run/ops-secrets:ro
+      - ./observability/otelcol-config.yaml:/otel-lgtm/otelcol-config.yaml:ro
+    healthcheck:
+      test: ["CMD", "/otel-lgtm/docker/healthcheck.sh"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 10s
+
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: lichylnyk
+      POSTGRES_PASSWORD: lichylnyk
+      POSTGRES_DB: lichylnyk
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+      - ./ops/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U lichylnyk"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  provider-svitloenerho:
+    image: node:22-slim
+    command: ["node", "/stub/server.mjs"]
+    environment:
+      PORT: "3180"
+    volumes:
+      - ./stubs/provider-svitloenerho:/stub:ro
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3180/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 5s
+      timeout: 2s
+      retries: 10
+
+  provider-gw:
+    image: lichylnyk/provider-gw:${PROVIDER_GW_VERSION:-v4.6.3}
+    environment:
+      <<: *service-env
+      PGDATABASE: provider_gw
+      SVITLOENERHO_URL: http://provider-svitloenerho:3180
+    depends_on:
+      postgres: {condition: service_healthy}
+      lgtm: {condition: service_healthy}
+      provider-svitloenerho: {condition: service_healthy}
+    stop_grace_period: 15s
+
+  payments:
+    image: lichylnyk/payments:${PAYMENTS_VERSION:-v3.15.1}
+    environment:
+      <<: *service-env
+      PGDATABASE: payments
+      PROVIDER_GW_URL: http://provider-gw:3102
+    depends_on:
+      postgres: {condition: service_healthy}
+      lgtm: {condition: service_healthy}
+      provider-gw: {condition: service_healthy}
+    stop_grace_period: 15s
+
+  receipts:
+    image: lichylnyk/receipts:${RECEIPTS_VERSION:-v2.8.4}
+    environment:
+      <<: *service-env
+      PGDATABASE: receipts
+    depends_on:
+      postgres: {condition: service_healthy}
+      lgtm: {condition: service_healthy}
+    stop_grace_period: 15s
+
+  # Рахунки b_000001…b_005000 для навантаження; одноразово після старту payments.
+  seed:
+    image: lichylnyk/payments:${PAYMENTS_VERSION:-v3.15.1}
+    profiles: ["tools"]
+    command: ["node", "dist/seed.js"]
+    environment:
+      <<: *service-env
+      PGDATABASE: payments
+    depends_on:
+      postgres: {condition: service_healthy}
+    restart: "no"
+
+  load:
+    image: ${K6_IMAGE:-grafana/k6:2.4.0}
+    profiles: ["load"]
+    volumes:
+      - ./load/k6:/scripts:ro
+      - ./run:/run-out
+    restart: "no"
+
+volumes:
+  lgtm-data:
+  pg-data:
+  ops-secrets:

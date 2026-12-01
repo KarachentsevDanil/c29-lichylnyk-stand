@@ -1,0 +1,75 @@
+# Колектор стенда. Основа — otelcol-config.yaml з grafana/otel-lgtm 0.41.2.
+# Відмінності від образу:
+#   - transform/mask-pii: маскування персональних даних у логах на вході, за іменем ключа;
+#   - debug-експортерів немає: колектор не пише телеметрію у свій stdout.
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+  prometheus/collector:
+    config:
+      scrape_configs:
+        - job_name: "opentelemetry-collector"
+          scrape_interval: 1s
+          static_configs:
+            - targets: ["127.0.0.1:8888"]
+
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+    path: "/ready"
+
+processors:
+  batch:
+
+  # Маска за іменем ключа. Значення в інших полях (наприклад, телефон усередині
+  # comment) не перевіряються: маскування за ключем вільного тексту не бачить.
+  transform/mask-pii:
+    error_mode: ignore
+    log_statements:
+      - context: log
+        statements:
+          - replace_pattern(attributes["account"], "^(.{5}).+$", "$$1*****")
+          - replace_pattern(attributes["customer_phone"], "^(.{6}).+(.)$", "$$1******$$2")
+          - replace_pattern(attributes["customer_email"], "^(.).*$", "$$1***@***")
+          - set(attributes["address"], "***") where attributes["address"] != nil
+
+exporters:
+  otlp_http/metrics:
+    endpoint: http://127.0.0.1:9090/api/v1/otlp
+    tls:
+      insecure: true
+  otlp_http/traces:
+    endpoint: http://127.0.0.1:4418
+    tls:
+      insecure: true
+  otlp_http/logs:
+    endpoint: http://127.0.0.1:3100/otlp
+    tls:
+      insecure: true
+  otlp_grpc/profiles:
+    endpoint: http://127.0.0.1:4040
+    tls:
+      insecure: true
+
+service:
+  extensions: [health_check]
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [otlp_http/traces]
+    metrics:
+      receivers: [otlp, prometheus/collector]
+      processors: [batch]
+      exporters: [otlp_http/metrics]
+    logs:
+      receivers: [otlp]
+      processors: [transform/mask-pii, batch]
+      exporters: [otlp_http/logs]
+    profiles:
+      receivers: [otlp]
+      exporters: [otlp_grpc/profiles]
