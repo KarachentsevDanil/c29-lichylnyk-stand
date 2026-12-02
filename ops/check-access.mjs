@@ -53,7 +53,11 @@ if (!token) {
   const masked = await loki(`sum(count_over_time(${P} | account =~ "[0-9]{5}[*]{5}" [2h]))`);
   const comment = await loki(`sum(count_over_time(${P} | comment =~ ".*[+]380[0-9]{9}.*" [2h]))`);
   const p5 = Object.values(raw).every((x) => x === 0) && typeof masked === "number" && masked > 0;
-  verdict("P5", p5, `Loki за 2 год: сирих значень у маскованих полях ${JSON.stringify(raw)}; маскованих рахунків ${masked}; телефон у comment — ${comment} записів (поле не маскується)`);
+  if (Object.values(raw).every((x) => x === 0) && masked === 0) {
+    line("НЕМАЄ ДАНИХ P5 Loki за 2 год: записів із полями ПДн ще немає — повтори після make scenario");
+  } else {
+    verdict("P5", p5, `Loki за 2 год: сирих значень у маскованих полях ${JSON.stringify(raw)}; маскованих рахунків ${masked}; телефон у comment — ${comment} записів (поле не маскується)`);
+  }
 
   // P13 — строк токена агента.
   const admin = adminAuth();
@@ -113,5 +117,5 @@ for (const t of search.traces ?? []) {
   const hit = scan(body);
   if (hit.length) found.push(`Tempo ${t.traceID}: ${hit.join(", ")}`);
 }
-verdict("P6", found.length === 0, `сирих ПДн: docker logs ${containers.length} контейнерів, pg_dump трьох баз, Tempo ${traces} трейсів — ${found.length ? found.join("; ") : "не знайдено"}`);
+verdict("P6", found.length === 0, `сирих ПДн: docker logs ${containers.length} контейнерів, pg_dump трьох баз, Tempo ${traces} трейсів${traces ? "" : " (ще немає — повтори після make scenario)"} — ${found.length ? found.join("; ") : "не знайдено"}`);
 line(`перевірено ${utc(Date.now())}`);
