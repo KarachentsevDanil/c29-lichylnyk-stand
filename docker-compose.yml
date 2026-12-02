@@ -52,6 +52,8 @@ services:
       - ./observability/prometheus.yaml:/otel-lgtm/prometheus.yaml:ro
       - ./observability/slo/generated:/otel-lgtm/slo-rules:ro
       - ./observability/grafana/provisioning/alerting:/otel-lgtm/grafana/conf/provisioning/alerting:ro
+      - ./observability/grafana/provisioning/dashboards/lichylnyk.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/lichylnyk.yaml:ro
+      - ./observability/grafana/dashboards:/otel-lgtm/lichylnyk-dashboards:ro
     healthcheck:
       test: ["CMD", "/otel-lgtm/docker/healthcheck.sh"]
       interval: 5s
@@ -157,6 +159,26 @@ services:
     volumes:
       - ./load/k6:/scripts:ro
       - ./run:/run-out
+    restart: "no"
+
+  # «Платформа»: провіжинінг Grafana, деплої, сценарій, перевірки прогону.
+  # Працює як root, бо їй потрібен сокет Docker; файли в run/ і handouts/ віддає користувачу хоста.
+  ops:
+    image: node:22-slim
+    profiles: ["ops"]
+    working_dir: /ops
+    environment:
+      STAND_ID: ${STAND_ID:-}
+      STAND_UID: ${STAND_UID:-1000}
+      STAND_GID: ${STAND_GID:-1000}
+      STAND_VERSION: ${STAND_VERSION:-dev}
+      HANDOUTS_HOST: ${PRODUCT_HANDOUTS:-../lichylnyk/handouts}
+    volumes:
+      - ./ops:/ops:ro
+      - ./run:/stand-run
+      - ops-secrets:/run/ops-secrets
+      - ${PRODUCT_HANDOUTS:-../lichylnyk/handouts}:/handouts
+      - /var/run/docker.sock:/var/run/docker.sock
     restart: "no"
 
 volumes:

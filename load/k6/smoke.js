@@ -11,6 +11,8 @@ const OFFSET = Number(__ENV.OFFSET || 0);
 
 export const options = {
   discardResponseBodies: true,
+  // Без кешу DNS: після деплою без простою сервіс має нову IP, старий контейнер зупинено.
+  dns: { ttl: "0", select: "random" },
   scenarios: {
     confirm: {
       executor: "constant-arrival-rate",

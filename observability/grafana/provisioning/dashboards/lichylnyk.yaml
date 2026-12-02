@@ -1,0 +1,9 @@
+# Дашборд «Платежі» для людини на стенді (агенту дашборди не потрібні).
+apiVersion: 1
+providers:
+  - name: lichylnyk
+    type: file
+    folder: Лічильник
+    allowUiUpdates: false
+    options:
+      path: /otel-lgtm/lichylnyk-dashboards

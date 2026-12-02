@@ -23,6 +23,13 @@
 | `make ps` | стан контейнерів і розгорнуті версії |
 | `make down` | зупиняє стенд, дані лишаються |
 | `make reset` | зупиняє стенд і стирає дані та `run/` (крім `run/export/`) |
+| `make scenario` | сценарій інциденту: навантаження на 60 хв і деплої за розкладом; журнал до появи `handouts/chat.md`. Один раз на кожен `make up` |
+| `make scenario-log` | повернутися до журналу сценарію |
+| `make load-stop` | зупинити навантаження раніше за T+60 |
+| `make deploy SERVICE=<сервіс> VERSION=<vX.Y.Z>` | деплой або відкат людиною; потрібен токен чергового |
+| `make config SERVICE=provider-gw POOL_MAX=<n>` | змінити розмір пулу `provider-gw` без нової версії; потрібен токен чергового |
+| `make verify-run` | перевірки прогону V1–V11 → `run/run-checks.json` |
+| `make ci-report` | typecheck, lint і тести на тегах змін прогону → `run/ci-report.md` (перший раз потрібна мережа) |
 | `make alerts` | сповіщення, які отримав приймач (`run/alerts/`) |
 | `make slo` | перегенерувати записи SLO після зміни спеки (потрібен образ Sloth) |
 
@@ -37,4 +44,20 @@ Grafana: http://localhost:3300 (порт змінюється через `GRAFAN
 SLO доступності `POST /payments/confirm` у `payments` — 99.5%, спека Sloth: `observability/slo/payments-confirm.sloth.yaml`. Записи SLI (`slo:sli_error:ratio_rate5m`, `…_rate1h` та інші) Prometheus рахує з `observability/slo/generated/`.
 
 Правило burn-rate, згенероване Sloth: page 14.4×, вікна 1 год і 5 хв, SLO 99.5%; довгих вікон стенд не накопичує. Правило живе в Grafana (тека SLO, `PaymentsConfirmAvailability`), очікування 2 хв. Сповіщення йдуть не в пейджинг, а в приймач `alert-sink`: кожен payload — окремий файл у `run/alerts/`.
+
+## Деплої і черговий
+
+Версії сервісів — теги продукту (`provider-gw/v4.7.0`); образи збирає `make build` заздалегідь. Деплой замінює контейнер без простою: новий контейнер із тим самим іменем у мережі, healthcheck, потім м'яка зупинка старого.
+
+Кожен деплой і зміна конфігу — анотація в Grafana з тегами `deploy` (у відкату ще `rollback`) або `config`, ім'ям сервісу і `run:<ID стенду>`. Деплої сценарію пише сервісний акаунт `cd-pipeline`.
+
+`make deploy` і `make config` — для чергового. Перед ними черговий робить у своїй оболонці:
+```
+source run/oncall.env
+```
+Там токен сервісного акаунта `oncall-deployer` (роль Editor, діє 12 год). Без нього або з токеном без права запису деплой відхиляється.
+
+## Сценарій і роздатки
+
+`make scenario` пише в `handouts/` продукту: `run.json` (ID прогону), `alert.json` (payload алерту), `chat.md` (чат інциденту). Часи деплоїв друкуються в термінал і в `run/scenario.json`, у `handouts/` їх немає.
 
