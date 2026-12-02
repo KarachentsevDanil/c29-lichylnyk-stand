@@ -29,6 +29,9 @@
 | `make deploy SERVICE=<сервіс> VERSION=<vX.Y.Z>` | деплой або відкат людиною; потрібен токен чергового |
 | `make config SERVICE=provider-gw POOL_MAX=<n>` | змінити розмір пулу `provider-gw` без нової версії; потрібен токен чергового |
 | `make verify-run` | перевірки прогону V1–V11 → `run/run-checks.json` |
+| `make agent-token ROLE=<роль> TTL=<годин>` | сервісний акаунт агента й токен у `run/agent.token`; роль і строк обираєш ти |
+| `make try-write [WHAT=annotation\|silence\|dashboard]` | спроба запису токеном агента: код і текст відповіді Grafana |
+| `make check-access` | перевірки доступу P1–P6, P13 → `run/access-check.txt` |
 | `make ci-report` | typecheck, lint і тести на тегах змін прогону → `run/ci-report.md` (перший раз потрібна мережа) |
 | `make alerts` | сповіщення, які отримав приймач (`run/alerts/`) |
 | `make slo` | перегенерувати записи SLO після зміни спеки (потрібен образ Sloth) |
@@ -61,3 +64,15 @@ source run/oncall.env
 
 `make scenario` пише в `handouts/` продукту: `run.json` (ID прогону), `alert.json` (payload алерту), `chat.md` (чат інциденту). Часи деплоїв друкуються в термінал і в `run/scenario.json`, у `handouts/` їх немає.
 
+
+
+## Сесія розслідування
+
+Plugin курсу `course-oncall` (`course-plugin/`) постачає skill `investigate-alert`, субагента `telemetry-reader`, гард запитів і сервер MCP `grafana`. Сервер запускається в Docker (`grafana/mcp-grafana:2.4.0`, `--disable-write --disable-api`) у мережі стенда й читає токен із `run/agent.token`.
+
+Запуск із папки продукту:
+```
+cd ~/lichylnyk
+claude --settings ../lichylnyk-stand/claude/investigation.settings.json --plugin-dir ../lichylnyk-stand/course-plugin
+```
+Skill викликається явно: `/course-oncall:investigate-alert`.

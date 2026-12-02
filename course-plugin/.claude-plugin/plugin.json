@@ -1,0 +1,5 @@
+{
+  "name": "course-oncall",
+  "version": "1.0.0",
+  "description": "Розслідування алерту в проді лише читанням: skill investigate-alert, субагент telemetry-reader, сервер MCP grafana і гард запитів."
+}

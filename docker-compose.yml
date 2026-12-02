@@ -43,6 +43,8 @@ services:
       GF_ANALYTICS_REPORTING_ENABLED: "false"
       GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
       GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      # Токени сервісних акаунтів — не довше доби.
+      GF_SERVICE_ACCOUNTS_TOKEN_EXPIRATION_DAY_LIMIT: "1"
     ports:
       - "127.0.0.1:${GRAFANA_PORT:-3300}:3000"
     volumes:

@@ -1,0 +1,5 @@
+{
+  "name": "lichylnyk-stand",
+  "owner": { "name": "Claude Code course" },
+  "plugins": [{ "name": "course-oncall", "source": "./course-plugin" }]
+}

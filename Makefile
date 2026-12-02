@@ -23,7 +23,7 @@ export STAND_GID := $(shell id -g)
 CORE := lgtm alert-sink postgres provider-svitloenerho provider-gw payments receipts
 OPS := $(COMPOSE) --profile ops run --rm --no-deps
 
-.PHONY: pull build up down reset ps admin-password load-smoke slo alerts tags scenario scenario-log load-stop deploy config verify-run ci-report
+.PHONY: pull build up down reset ps admin-password load-smoke slo alerts tags scenario scenario-log load-stop deploy config verify-run ci-report agent-token try-write check-access
 
 pull: build
 	$(COMPOSE) pull secrets-init lgtm alert-sink postgres provider-svitloenerho
@@ -64,6 +64,7 @@ scenario:
 	@test ! -f run/scenario.json || { echo "Сценарій уже запускався на цьому стенді. Новий прогін: make reset && make up"; exit 1; }
 	@mkdir -p "$(PRODUCT_HANDOUTS)"
 	@$(MAKE) --no-print-directory tags
+	@$(OPS) ops node provision.mjs
 	@$(COMPOSE) --profile load run -d --name $(COMPOSE_PROJECT)-scenario-load load run --quiet \
 	  -e RUN_ID=$(STAND_ID) --summary-export /run-out/scenario-k6.json /scripts/scenario.js >/dev/null
 	@$(COMPOSE) --profile ops run -d --no-deps --name $(COMPOSE_PROJECT)-scenario ops node scenario.mjs >/dev/null
@@ -81,6 +82,18 @@ deploy: tags
 	@test -n "$(SERVICE)" -a -n "$(VERSION)" || { echo "make deploy SERVICE=<payments|provider-gw|receipts> VERSION=<vX.Y.Z>"; exit 1; }
 	@git -C "$(PRODUCT)" rev-parse -q --verify "refs/tags/$(SERVICE)/$(VERSION)" >/dev/null || { echo "Тегу $(SERVICE)/$(VERSION) у продукті немає"; exit 1; }
 	@$(OPS) -e LICHYLNYK_DEPLOY_TOKEN -e SERVICE=$(SERVICE) -e VERSION=$(VERSION) ops node deploy-cli.mjs
+
+# Токен агента: роль і строк обирає людина. make agent-token ROLE=<Viewer|Editor|Admin> TTL=<годин>
+agent-token:
+	@$(OPS) -e ROLE=$(ROLE) -e TTL=$(TTL) ops node agent-token.mjs
+
+# Спроба запису токеном агента: WHAT=annotation (за замовчуванням), silence або dashboard.
+try-write:
+	@$(OPS) -e WHAT=$(WHAT) ops node try-write.mjs
+
+# Перевірки доступу P1–P6, P13 → run/access-check.txt.
+check-access:
+	@{ sh ops/check-access.sh $${GRAFANA_PORT:-3300}; $(OPS) ops node check-access.mjs 2>/dev/null; } | tee run/access-check.txt
 
 # Перевірки прогону V1–V11 → run/run-checks.json (лише в run/ стенда, не в handouts/).
 verify-run:
