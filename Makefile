@@ -27,7 +27,7 @@ MCP_GRAFANA_IMAGE := $(shell grep -o 'grafana/mcp-grafana:[^"]*' course-plugin/.
 CI_TAGS := provider-gw/v4.7.0 receipts/v2.9.0
 OPS := $(COMPOSE) --profile ops run --rm --no-deps
 
-.PHONY: doctor pull build up down reset ps admin-password load-smoke slo alerts tags scenario scenario-log load-stop deploy config verify-run ci-report agent-token try-write check-access
+.PHONY: doctor pull build up down reset ps admin-password load-smoke slo alerts tags scenario scenario-log load-stop deploy config verify-run ci-report export-run agent-token try-write check-access
 
 # Чи готова машина: Docker, пам'ять, диск, Node, порт Grafana, шлях до продукту.
 doctor:
@@ -121,6 +121,17 @@ verify-run:
 ci-report:
 	@mkdir -p run
 	@sh ops/ci-report.sh "$(PRODUCT)" "$(CI_TAGS)" > run/ci-report.md && cat run/ci-report.md
+
+# Експорт прогону для еталона (автор): SLI, агрегати логів, трейси, git → run/export/<ID>/.
+# TRACE_IDS=<id,id> — трейси, які відкривав агент.
+export-run:
+	@test -f run/scenario.json || { echo "Спершу make scenario і дочекайся алерту"; exit 1; }
+	@$(OPS) -e TRACE_IDS=$(TRACE_IDS) ops node export-run.mjs
+	@d=run/export/$(STAND_ID)/git; mkdir -p $$d; \
+	  git -C "$(PRODUCT)" diff --stat provider-gw/v4.6.3 provider-gw/v4.7.0 > $$d/diff-stat.txt; \
+	  git -C "$(PRODUCT)" diff provider-gw/v4.6.3 provider-gw/v4.7.0 -- services/provider-gw > $$d/diff-provider-gw.txt; \
+	  git -C "$(PRODUCT)" log --date=short --format='%h %ad %s' -- services/provider-gw/src/db.ts > $$d/log-db-ts.txt; \
+	  echo "git → $$d"
 
 # Зміна розміру пулу provider-gw без нової версії (анотація config).
 config:
