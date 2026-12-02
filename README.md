@@ -4,20 +4,37 @@
 
 ## Що потрібно
 
-- Docker із Compose v2, щонайменше 4 ГБ пам'яті для Docker.
-- git, `make`.
+- Docker із Compose v2, щонайменше 4 ГБ пам'яті для Docker, 10 ГБ вільного місця на диску.
+- git, `make`, Node 22 або новіший.
+- Claude Code — для сесії розслідування.
 - Клон продукту поруч зі стендом:
   ```
   ~/lichylnyk          # git clone …/c29-lichylnyk lichylnyk
   ~/lichylnyk-stand    # цей репозиторій
   ```
-  Інший шлях до продукту задається змінною: `make build PRODUCT=<шлях>`.
+  Інший шлях до продукту — рядок `PRODUCT=<шлях>` у файлі `.env` стенда.
+
+## Порядок
+
+До заняття, з мережею:
+```
+make doctor    # чи готова машина
+make pull      # образи, npm ci у продукті, кеш npm для make ci-report
+```
+
+На занятті стенд мережі не потребує, вона потрібна лише Claude Code:
+```
+make up
+make agent-token ROLE=<роль> TTL=<годин>
+make scenario
+```
 
 ## Команди
 
 | Команда | Що робить |
 |---|---|
-| `make pull` | збирає образи сервісів із тегів продукту і завантажує образи стенду; зроби до заняття |
+| `make doctor` | перевіряє Docker, пам'ять, диск, Node, порт Grafana і шлях до продукту |
+| `make pull` | збирає образи сервісів із тегів продукту, завантажує образи стенду і сервера MCP, робить `npm ci` у продукті; зроби до заняття |
 | `make up` | піднімає стенд і створює рахунки; ID стенду пише в `run/stand-id` |
 | `make admin-password` | пароль користувача `admin` у Grafana |
 | `make ps` | стан контейнерів і розгорнуті версії |
@@ -32,7 +49,7 @@
 | `make agent-token ROLE=<роль> TTL=<годин>` | сервісний акаунт агента й токен у `run/agent.token`; роль і строк обираєш ти |
 | `make try-write [WHAT=annotation\|silence\|dashboard]` | спроба запису токеном агента: код і текст відповіді Grafana |
 | `make check-access` | перевірки доступу P1–P6, P13 → `run/access-check.txt` |
-| `make ci-report` | typecheck, lint і тести на тегах змін прогону → `run/ci-report.md` (перший раз потрібна мережа) |
+| `make ci-report` | typecheck, lint і тести на тегах змін прогону → `run/ci-report.md` |
 | `make alerts` | сповіщення, які отримав приймач (`run/alerts/`) |
 | `make slo` | перегенерувати записи SLO після зміни спеки (потрібен образ Sloth) |
 
@@ -63,8 +80,6 @@ source run/oncall.env
 ## Сценарій і роздатки
 
 `make scenario` пише в `handouts/` продукту: `run.json` (ID прогону), `alert.json` (payload алерту), `chat.md` (чат інциденту). Часи деплоїв друкуються в термінал і в `run/scenario.json`, у `handouts/` їх немає.
-
-
 
 ## Сесія розслідування
 

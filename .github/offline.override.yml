@@ -1,0 +1,4 @@
+# stand-smoke з offline: true — мережа стенда без виходу назовні (заняття без інтернету).
+networks:
+  default:
+    internal: true

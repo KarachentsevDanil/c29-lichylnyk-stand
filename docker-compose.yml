@@ -43,6 +43,9 @@ services:
       GF_ANALYTICS_REPORTING_ENABLED: "false"
       GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
       GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      # Без завантаження плагінів із grafana.com на старті (образ додає grafana-llm-app):
+      # стенд стартує без мережі, а в Grafana немає LLM-плагіна.
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
       # Токени сервісних акаунтів — не довше доби.
       GF_SERVICE_ACCOUNTS_TOKEN_EXPIRATION_DAY_LIMIT: "1"
     ports:

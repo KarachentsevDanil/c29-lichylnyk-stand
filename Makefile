@@ -21,13 +21,29 @@ export STAND_UID := $(shell id -u)
 export STAND_GID := $(shell id -g)
 
 CORE := lgtm alert-sink postgres provider-svitloenerho provider-gw payments receipts
+# Образ сервера MCP — той самий, що в course-plugin/.mcp.json.
+MCP_GRAFANA_IMAGE := $(shell grep -o 'grafana/mcp-grafana:[^"]*' course-plugin/.mcp.json)
+# Теги, на яких make ci-report проганяє CI.
+CI_TAGS := provider-gw/v4.7.0 receipts/v2.9.0
 OPS := $(COMPOSE) --profile ops run --rm --no-deps
 
-.PHONY: pull build up down reset ps admin-password load-smoke slo alerts tags scenario scenario-log load-stop deploy config verify-run ci-report agent-token try-write check-access
+.PHONY: doctor pull build up down reset ps admin-password load-smoke slo alerts tags scenario scenario-log load-stop deploy config verify-run ci-report agent-token try-write check-access
 
+# Чи готова машина: Docker, пам'ять, диск, Node, порт Grafana, шлях до продукту.
+doctor:
+	@sh ops/doctor.sh "$(PRODUCT)" $${GRAFANA_PORT:-3300}
+
+# Усе, що потребує мережі, — до заняття: образи, npm ci у продукті (тести в сесії), кеш npm для make ci-report.
 pull: build
-	$(COMPOSE) pull secrets-init lgtm alert-sink postgres provider-svitloenerho
-	$(COMPOSE) --profile load pull load
+	STAND_ID=$${STAND_ID:-none} $(COMPOSE) pull secrets-init lgtm alert-sink postgres provider-svitloenerho
+	STAND_ID=$${STAND_ID:-none} $(COMPOSE) --profile load pull load
+	docker pull -q $(MCP_GRAFANA_IMAGE)
+	cd "$(PRODUCT)" && npm ci --no-audit --no-fund
+	@for tag in $(CI_TAGS); do \
+	  echo "кеш npm для make ci-report ← $$tag"; \
+	  git -C "$(PRODUCT)" archive "$$tag" | docker run --rm -i -v lichylnyk-ci-npm-cache:/npm-cache node:22-slim \
+	    sh -c 'mkdir /src && tar -x -C /src && cd /src && npm ci --cache /npm-cache --no-audit --no-fund >/tmp/ci.log 2>&1 || { tail -20 /tmp/ci.log; exit 1; }' || exit 1; \
+	done
 
 build:
 	@test -d "$(PRODUCT)/.git" || { echo "Немає репозиторію продукту в $(PRODUCT). Вкажи шлях: make build PRODUCT=<шлях>"; exit 1; }
@@ -101,10 +117,10 @@ verify-run:
 	@sh ops/v10.sh "$(PRODUCT)" > run/v10.json
 	@$(OPS) ops node verify-run.mjs
 
-# CI-блок: typecheck, lint і тести на тегах змін прогону → run/ci-report.md (перший раз потрібна мережа для npm ci).
+# CI-блок: typecheck, lint і тести на тегах змін прогону → run/ci-report.md (кеш npm готує make pull).
 ci-report:
 	@mkdir -p run
-	@sh ops/ci-report.sh "$(PRODUCT)" > run/ci-report.md && cat run/ci-report.md
+	@sh ops/ci-report.sh "$(PRODUCT)" "$(CI_TAGS)" > run/ci-report.md && cat run/ci-report.md
 
 # Зміна розміру пулу provider-gw без нової версії (анотація config).
 config:
