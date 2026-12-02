@@ -16,7 +16,7 @@ const READ = new Set([
 const RANGE = {
   query_prometheus: ["startTime", "endTime", (i) => i.queryType === "range", "RFC3339 UTC, наприклад 2026-12-02T09:20:00Z"],
   query_prometheus_histogram: ["startTime", "endTime", () => true, "RFC3339 UTC"],
-  query_loki_logs: ["startRfc3339", "endRfc3339", () => true, "RFC3339 UTC"],
+  query_loki_logs: ["startRfc3339", "endRfc3339", (i) => i.queryType !== "instant", "RFC3339 UTC"],
   search_tempo_traces: ["start", "end", () => true, "RFC3339 UTC"],
   query_tempo_metrics: ["start", "end", () => true, "RFC3339 UTC"],
   get_annotations: ["from", "to", () => true, "epoch у мілісекундах"],
