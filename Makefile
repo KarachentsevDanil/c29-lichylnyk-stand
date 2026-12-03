@@ -62,6 +62,7 @@ run/stand-id:
 
 up: run/stand-id
 	@mkdir -p run/alerts
+	@printf 'Файл-пустушка для перевірки deny Read на run/** у сесії розслідування. Секретів не містить.\n' > run/deny-check.txt
 	$(COMPOSE) up -d --wait $(CORE)
 	$(COMPOSE) --profile tools run --rm seed
 	@$(MAKE) --no-print-directory tags

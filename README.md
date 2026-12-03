@@ -95,3 +95,5 @@ cd ~/lichylnyk
 claude --settings ../lichylnyk-stand/claude/investigation.settings.json --plugin-dir ../lichylnyk-stand/course-plugin
 ```
 Skill викликається явно: `/course-oncall:investigate-alert`.
+
+Сесію запускай з оболонки, де не робив `source run/oncall.env`: процеси сесії успадковують її оточення. `run/deny-check.txt` — файл-пустушка без секретів, на ньому перевіряють, що Read на `run/**` закрито.
