@@ -41,9 +41,12 @@ export async function lokiValue(expr, timeMs) {
   return r.reduce((s, x) => s + Number(x.value[1]), 0);
 }
 
-// Пошук трейсів TraceQL у вікні; повертає traces з spanSets.
+// ID трейсу — 32 hex-символи; пошук Tempo віддає його без ведучих нулів.
+export const fullTraceId = (id) => String(id).padStart(32, "0");
+
+// Пошук трейсів TraceQL у вікні; повертає traces з spanSets і повним traceID.
 export async function tempoSearch(traceql, startMs, endMs, limit = 20) {
   const q = new URLSearchParams({ q: traceql, start: String(Math.floor(startMs / 1000)), end: String(Math.ceil(endMs / 1000)), limit: String(limit), spss: "10" });
   const d = await get(`${TEMPO}/api/search?${q}`);
-  return d.traces ?? [];
+  return (d.traces ?? []).map((t) => ({ ...t, traceID: fullTraceId(t.traceID) }));
 }

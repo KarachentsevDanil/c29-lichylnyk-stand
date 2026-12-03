@@ -3,7 +3,7 @@
 // TRACE_IDS=<id,id,…> — трейси, які відкривав агент (з транскрипту), експортуються разом з опорними.
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { HANDOUTS_DIR, RUN_DIR, RUN_ID, fail, log, readJson, utc, writeOut } from "./lib/common.mjs";
-import { LOKI, TEMPO, promRange, tempoSearch } from "./lib/query.mjs";
+import { LOKI, TEMPO, fullTraceId, promRange, tempoSearch } from "./lib/query.mjs";
 
 const sc = readJson(`${RUN_DIR}/scenario.json`);
 if (!sc?.events?.alert_firing) fail("Немає завершеного сценарію (run/scenario.json без алерту).");
@@ -77,10 +77,10 @@ log(`logs-agg.csv: ${logs.length - 1} рядків`);
 const first = async (q, from, to) => (await tempoSearch(q, from, to, 5))[0]?.traceID;
 const picks = [
   ["before-deploy", await first('{resource.service.name="provider-gw" && span.url.full=~".*/v2/charge" && duration < 2s}', t0 + 5 * 60_000, ev.deploy_provider_gw.ms)],
-  ["slow-provider", ev.slow_trace?.trace_id],
+  ["slow-provider", ev.slow_trace?.trace_id && fullTraceId(ev.slow_trace.trace_id)],
   ["slow-success-after-start", await first('{resource.service.name="provider-gw" && name="pg-pool.connect" && duration > 2s && status != error}', start, end)],
   ["failed-after-start", await first('{resource.service.name="provider-gw" && name="pg-pool.connect" && status = error}', start, end)],
-  ...String(process.env.TRACE_IDS ?? "").split(",").filter(Boolean).map((id) => ["agent", id.trim()]),
+  ...String(process.env.TRACE_IDS ?? "").split(",").filter(Boolean).map((id) => ["agent", fullTraceId(id.trim())]),
 ];
 const attr = (list, key) => {
   const a = (list ?? []).find((x) => x.key === key)?.value;
