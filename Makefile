@@ -144,10 +144,15 @@ ps:
 admin-password:
 	@$(COMPOSE) exec -T lgtm cat /run/ops-secrets/grafana-admin-password; echo
 
+# Контейнери сценарію створює compose run -d --name: compose down їх не прибирає.
+SCENARIO_CONTAINERS := $(COMPOSE_PROJECT)-scenario $(COMPOSE_PROJECT)-scenario-load
+
 down:
+	@docker rm -f $(SCENARIO_CONTAINERS) >/dev/null 2>&1 || true
 	STAND_ID=$${STAND_ID:-none} $(COMPOSE) --profile load --profile tools down
 
 reset:
+	@docker rm -f $(SCENARIO_CONTAINERS) >/dev/null 2>&1 || true
 	STAND_ID=$${STAND_ID:-none} $(COMPOSE) --profile load --profile tools down -v --remove-orphans
 	@find run -mindepth 1 -maxdepth 1 ! -name export -exec rm -rf {} + 2>/dev/null || true
 	@rm -f "$(PRODUCT_HANDOUTS)/alert.json" "$(PRODUCT_HANDOUTS)/chat.md" "$(PRODUCT_HANDOUTS)/run.json"

@@ -66,8 +66,10 @@ for (const w of [1, 2]) {
     lokiRange(`quantile_over_time(0.95, ${CHARGE} | provider_ms != "" | unwrap provider_ms ${r}) by (service_name)`, w * 60),
     lokiRange(`quantile_over_time(0.95, ${CHARGE} | pool_wait_ms != "" | unwrap pool_wait_ms ${r}) by (service_name)`, w * 60),
   ]);
-  for (let t = t0 + w * 60_000; t <= end; t += w * 60_000) {
-    logs.push([w, utc(t), tplus(t), ...cols.map((c, i) => (c.has(t) ? (i < 4 ? String(Math.round(c.get(t))) : c.get(t).toFixed(1)) : ""))].join(","));
+  // Loki вирівнює точки query_range за кроком (кратні кроку від епохи), тому сітка вікон — та сама.
+  const stepMs = w * 60_000;
+  for (let t = Math.ceil((t0 + stepMs) / stepMs) * stepMs; t <= end; t += stepMs) {
+    logs.push([w, utc(t), tplus(t), ...cols.map((c, i) => (c.has(t) ? (i < 4 ? String(Math.round(c.get(t))) : Math.max(0, c.get(t)).toFixed(1)) : ""))].join(","));
   }
 }
 writeOut(`${OUT}/logs-agg.csv`, logs.join("\n") + "\n");

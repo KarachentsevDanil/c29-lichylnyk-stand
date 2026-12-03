@@ -81,8 +81,7 @@ while (!first5xx) {
   const v = await promValue(`sum(increase(http_server_request_duration_seconds_count{${SEL},http_response_status_code=~"5.."}[30s]))`);
   if (v && v > 0) first5xx = Date.now();
 }
-mark("first_5xx_detected", first5xx);
-log(`перші 5xx на SLI (${rel(first5xx)})`);
+mark("first_5xx_detected", first5xx); // лише в run/scenario.json: час перших 5xx студент знаходить сам
 
 // 3. Відволікаючий деплой receipts/v2.9.0 через 2 хв після перших 5xx.
 await until(first5xx + 120_000);
@@ -143,6 +142,8 @@ writeOut(`${HANDOUTS_DIR}/chat.md`, tmpl.replace(/\{(\w+)\}/g, (m, k) => slots[k
 mark("chat_written", Date.now());
 
 log("—— підсумок ——");
-for (const [name, e] of Object.entries(run.events)) log(`${name.padEnd(20)} ${e.utc} ${e.t}`);
+// Студенту — лише деплої, алерт і чат; початок, перші 5xx і трейс із чату — у run/scenario.json (deny Read у сесії).
+const SHOWN = ["deploy_provider_gw", "deploy_receipts", "alert_firing", "chat_written"];
+for (const [name, e] of Object.entries(run.events)) if (SHOWN.includes(name)) log(`${name.padEnd(20)} ${e.utc} ${e.t}`);
 log(run.valid ? "прогін дійсний; навантаження триває до T+60 (make load-stop — зупинити раніше)" : `прогін недійсний: ${run.problems.join("; ")}`);
 save();

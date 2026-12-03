@@ -28,8 +28,10 @@ make pull      # образи, npm ci у продукті, кеш npm для mak
 ```
 make up
 make agent-token ROLE=<роль> TTL=<годин>
-make scenario
+caffeinate -dims make scenario
 ```
+
+Поки йде сценарій (~60 хв), ноутбук не має засинати: якщо Mac засне, Docker зупиниться, прогін зламається, і його доведеться почати заново (`make reset && make up`). Підключи живлення; `caffeinate -dims` не дає macOS заснути, доки працює команда.
 
 ## Команди
 
@@ -81,7 +83,7 @@ source run/oncall.env
 
 ## Сценарій і роздатки
 
-`make scenario` пише в `handouts/` продукту: `run.json` (ID прогону), `alert.json` (payload алерту), `chat.md` (чат інциденту). Часи деплоїв друкуються в термінал і в `run/scenario.json`, у `handouts/` їх немає.
+`make scenario` пише в `handouts/` продукту: `run.json` (ID прогону), `alert.json` (payload алерту), `chat.md` (чат інциденту). У термінал друкуються RUN_ID і часи деплоїв, алерту й чату; у `handouts/` часів деплоїв немає. Коли почалася проблема, сценарій не друкує: це частина розслідування.
 
 ## Сесія розслідування
 
