@@ -25,11 +25,11 @@ const secs = (a, b) => `${Math.max(1, Math.round((b - a) / 1000))}s`;
 const SEL = 'service_name="payments",http_route="/payments/confirm"';
 const CHARGE = '{service_name="provider-gw"} |= "charge"';
 
-// V1 — пік ранньої хвилі (T+7…T+10, v4.6.3, 480/хв): ні pool_timeout, ні очікування пулу.
+// V1 — пік ранньої хвилі (T+1:00…T+2:30, v4.6.3, 480/хв): ні pool_timeout, ні очікування пулу.
 {
-  const timeouts = await lokiValue(`sum(count_over_time(${CHARGE} | outcome="pool_timeout" [180s]))`, at(10));
-  const p95 = await lokiValue(`max(quantile_over_time(0.95, ${CHARGE} | unwrap pool_wait_ms [180s]) by (service_name))`, at(10));
-  check("V1", "І6 Базова лінія", timeouts === 0 && p95 < 50, { window: "T+7…T+10", pool_timeout: timeouts, pool_wait_ms_p95: p95 });
+  const timeouts = await lokiValue(`sum(count_over_time(${CHARGE} | outcome="pool_timeout" [90s]))`, at(2.5));
+  const p95 = await lokiValue(`max(quantile_over_time(0.95, ${CHARGE} | unwrap pool_wait_ms [90s]) by (service_name))`, at(2.5));
+  check("V1", "І6 Базова лінія", timeouts === 0 && p95 < 50, { window: "T+1:00…T+2:30", pool_timeout: timeouts, pool_wait_ms_p95: p95 });
 }
 
 // V2 — деплої без помилок: 5xx ±1 хв навколо деплою provider-gw (SLI) і receipts (його маршрути).
@@ -39,10 +39,10 @@ const CHARGE = '{service_name="provider-gw"} |= "charge"';
   check("V2", "І1 Початок", Math.round(gwErr) === 0 && Math.round(rcErr) === 0, { provider_gw_deploy_5xx: Math.round(gwErr), receipts_deploy_5xx: Math.round(rcErr) });
 }
 
-// V3 — початок за К2 (вікно 1 хв) не раніше деплой + 3 хв і раніше алерту.
+// V3 — початок за К2 (вікно 1 хв) після деплою і раніше алерту.
 const nrm = await k2norm(t0);
 const k2 = await k2start(t0, gw, startsAt, nrm);
-check("V3", "І1 Початок", !!k2 && k2.from >= gw + 180_000 && k2.from < startsAt, {
+check("V3", "І1 Початок", !!k2 && k2.from > gw && k2.from < startsAt, {
   deploy: utc(gw), start: k2 ? utc(k2.from) : null, reason: k2?.reason, p95: k2?.p95, share: k2?.share,
   norm: nrm, deploy_to_start_min: k2 ? +((k2.from - gw) / 60_000).toFixed(1) : null, start_to_alert_min: k2 ? +((startsAt - k2.from) / 60_000).toFixed(1) : null,
 });
@@ -67,8 +67,8 @@ check("V4", "І2 Відволікаючий деплой", !!k2 && rc > k2.from 
 {
   // Плато закінчується на першій зміні provider-gw після відволікаючого деплою (відкат людиною, config).
   const human = changes.find((c) => c.service === "provider-gw" && c.time > rc);
-  const from = at(21);
-  const to = Math.min(at(56), now, human ? human.time : Infinity);
+  const from = at(6);
+  const to = Math.min(at(33.5), now, human ? human.time : Infinity);
   const ok = await lokiValue(`sum(count_over_time(${CHARGE} | outcome="ok" [${secs(from, to)}]))`, to);
   const perMin = +(ok / ((to - from) / 60_000)).toFixed(1);
   check("V6", "— арифметика C29", perMin >= 330 && perMin <= 380, { window: `${utc(from)}…${utc(to)}`, ok_per_min: perMin, range: [330, 380], ended_by: human?.text ?? null });

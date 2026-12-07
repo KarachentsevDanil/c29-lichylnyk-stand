@@ -1,13 +1,12 @@
-// Сценарій інциденту: один процес k6 на 60 хв, фази й навантаження фіксовані.
+// Сценарій інциденту: один процес k6 на 35 хв, фази й навантаження фіксовані.
 // Деплої робить ops за часом старту цього контейнера (T), не k6.
-//   T+0–1    прогрів            120 → 240 за хвилину
-//   T+1–7    базова лінія       240 → 480
-//   T+7–10   пік базової лінії  480
-//   T+10–11  спад               480 → 240
-//   T+11–12  деплой provider-gw 240
-//   T+12–20  вечірня хвиля      240 → 480
-//   T+20–56  плато              480
-//   T+56–60  спад               480 → 0
+//   T+0:00–1:00   прогрів і розгін   120 → 480 за хвилину
+//   T+1:00–2:30   рання хвиля        480 (v4.6.3, черги немає)
+//   T+2:30–3:00   спад               480 → 240
+//   T+3:00–3:30   деплой provider-gw 240
+//   T+3:30–4:30   вечірня хвиля      240 → 480 (ємність пулу ~360 перетинається біля T+4)
+//   T+4:30–33:30  плато              480
+//   T+33:30–35    спад               480 → 0
 // receipts весь час отримує 30 запитів за хвилину.
 import exec from "k6/execution";
 import http from "k6/http";
@@ -28,15 +27,15 @@ export const options = {
       preAllocatedVUs: 120,
       maxVUs: 300,
       stages: [
+        { duration: "30s", target: 240 },
+        { duration: "30s", target: 480 },
+        { duration: "90s", target: 480 },
+        { duration: "30s", target: 240 },
+        { duration: "30s", target: 240 },
+        { duration: "1m", target: 480 },
+        { duration: "29m", target: 480 },
         { duration: "1m", target: 240 },
-        { duration: "6m", target: 480 },
-        { duration: "3m", target: 480 },
-        { duration: "1m", target: 240 },
-        { duration: "1m", target: 240 },
-        { duration: "8m", target: 480 },
-        { duration: "36m", target: 480 },
-        { duration: "2m", target: 240 },
-        { duration: "2m", target: 0 },
+        { duration: "30s", target: 0 },
       ],
     },
     receipts: {
@@ -44,7 +43,7 @@ export const options = {
       exec: "receipt",
       rate: 30,
       timeUnit: "1m",
-      duration: "60m",
+      duration: "35m",
       preAllocatedVUs: 5,
       maxVUs: 20,
     },

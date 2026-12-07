@@ -1,4 +1,4 @@
-// Робоче визначення початку (К2, C29): норма — діапазон SLI в ранній хвилі (T+1…T+10);
+// Робоче визначення початку (К2, C29): норма — діапазон SLI в ранній хвилі (хвилинні вікна T+0…T+3, до деплою);
 // початок — перше хвилинне вікно після деплою, де частка 5xx або p95 latency виходить за діапазон.
 import { promRange } from "./query.mjs";
 
@@ -6,6 +6,9 @@ const SEL = 'service_name="payments",http_route="/payments/confirm"';
 const TOTAL = `sum(increase(http_server_request_duration_seconds_count{${SEL}}[1m]))`;
 const ERR = `(sum(increase(http_server_request_duration_seconds_count{${SEL},http_response_status_code=~"5.."}[1m])) or vector(0))`;
 const P95 = `histogram_quantile(0.95, sum by (le) (increase(http_server_request_duration_seconds_bucket{${SEL}}[1m])))`;
+
+// Рання хвиля закінчується деплоєм provider-gw о T+3 (ops/scenario.mjs).
+const NORM_TO_MIN = 3;
 
 // Межі бакетів дають p95 сходинками; шум усередині бакета (1.25, 1.5] не вважаємо виходом.
 export const P95_TOLERANCE_S = 0.05;
@@ -30,7 +33,7 @@ export async function windows(t0, fromMin, toMin) {
 }
 
 export async function norm(t0) {
-  const ws = (await windows(t0, 1, 10)).filter((w) => w.total > 0);
+  const ws = (await windows(t0, 0, NORM_TO_MIN)).filter((w) => w.total > 0);
   const shares = ws.map((w) => w.share);
   const p95s = ws.map((w) => w.p95).filter((x) => x !== null && Number.isFinite(x));
   return {

@@ -1,8 +1,8 @@
 // make scenario: оркестратор інциденту. Навантаження йде окремим контейнером k6; T — час його старту.
-//   T+11:00            деплой provider-gw/v4.7.0 (cd-pipeline)
-//   перші 5xx + 2 хв   відволікаючий деплой receipts/v2.9.0 (адаптивний тригер, Prometheus раз на 10 с)
+//   T+3:00             деплой provider-gw/v4.7.0 (cd-pipeline)
+//   перші 5xx + 30 с   відволікаючий деплой receipts/v2.9.0 (адаптивний тригер, Prometheus раз на 10 с)
 //   алерт Firing       payload → handouts/alert.json
-//   алерт + 2 хв       handouts/chat.md із шаблону
+//   алерт + 1 хв       handouts/chat.md із шаблону
 // Часи деплоїв друкуються в термінал і в run/scenario.json, у handouts/ їх немає.
 import { existsSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { HANDOUTS_DIR, RUN_DIR, RUN_ID, SECRETS_DIR, fail, hhmm, log, readJson, sleep, utc, writeOut } from "./lib/common.mjs";
@@ -64,8 +64,8 @@ async function until(ms) {
   while (Date.now() < ms) await sleep(Math.min(5000, ms - Date.now()));
 }
 
-// 1. Деплой provider-gw/v4.7.0 о T+11:00.
-await until(at(11));
+// 1. Деплой provider-gw/v4.7.0 о T+3:00.
+await until(at(3));
 const gw = await change({ service: "provider-gw", version: "v4.7.0", token: cd, actor: "cd-pipeline" });
 mark("deploy_provider_gw", gw.time, { done: utc(gw.done), text: gw.text });
 
@@ -73,8 +73,8 @@ mark("deploy_provider_gw", gw.time, { done: utc(gw.done), text: gw.text });
 let first5xx = null;
 while (!first5xx) {
   await sleep(10_000);
-  if (Date.now() > at(32)) {
-    invalid("за 20 хв після деплою 5xx на SLI немає");
+  if (Date.now() > at(15)) {
+    invalid("за 12 хв після деплою 5xx на SLI немає");
     process.exit(1);
   }
   if (Date.now() < gw.done + 60_000) continue;
@@ -83,8 +83,8 @@ while (!first5xx) {
 }
 mark("first_5xx_detected", first5xx); // лише в run/scenario.json: час перших 5xx студент знаходить сам
 
-// 3. Відволікаючий деплой receipts/v2.9.0 через 2 хв після перших 5xx.
-await until(first5xx + 120_000);
+// 3. Відволікаючий деплой receipts/v2.9.0 через 30 с після перших 5xx.
+await until(first5xx + 30_000);
 if (firingAlert()) invalid("алерт спрацював раніше за відволікаючий деплой");
 const rc = await change({ service: "receipts", version: "v2.9.0", token: cd, actor: "cd-pipeline" });
 mark("deploy_receipts", rc.time, { done: utc(rc.done), text: rc.text });
@@ -92,8 +92,8 @@ mark("deploy_receipts", rc.time, { done: utc(rc.done), text: rc.text });
 // 4. Алерт.
 let alert = null;
 while (!(alert = firingAlert())) {
-  if (Date.now() > at(45)) {
-    invalid("алерт не спрацював до T+45");
+  if (Date.now() > at(20)) {
+    invalid("алерт не спрацював до T+20");
     process.exit(1);
   }
   await sleep(5000);
@@ -104,8 +104,8 @@ mark("alert_firing", startsAt, { received_file: alert.file });
 writeOut(`${HANDOUTS_DIR}/alert.json`, alert.payload);
 log(`алерт ${firing.labels.alertname} Firing о ${utc(startsAt)} (${rel(startsAt)}); payload → handouts/alert.json`);
 
-// 5. Чат через ~2 хв після алерту.
-await sleep(120_000);
+// 5. Чат через ~1 хв після алерту.
+await sleep(60_000);
 const k2 = await k2start(t0, gw.time, startsAt);
 if (!k2) invalid("початок за К2 до алерту не знайдено");
 else mark("start_k2", k2.from, { reason: k2.reason, p95: k2.p95, share: k2.share, norm: k2.norm });
@@ -127,7 +127,7 @@ else mark("slow_trace", slow.startMs, { trace_id: slow.id, provider_ms: Math.rou
 const t = (min) => hhmm(startsAt + min * 60_000);
 const slots = {
   date: utc(startsAt).slice(0, 10),
-  t1: t(1), t2: t(1), t3: t(2), t4: t(2), t5: t(2),
+  t1: t(0), t2: t(0), t3: t(1), t4: t(1), t5: t(1),
   alert_title: firing.labels.alertname,
   slow_trace_id: slow?.id ?? "—",
   slow_provider_s: slow ? (slow.spanMs / 1000).toFixed(1) : "—",
@@ -145,5 +145,5 @@ log("—— підсумок ——");
 // Студенту — лише деплої, алерт і чат; початок, перші 5xx і трейс із чату — у run/scenario.json (deny Read у сесії).
 const SHOWN = ["deploy_provider_gw", "deploy_receipts", "alert_firing", "chat_written"];
 for (const [name, e] of Object.entries(run.events)) if (SHOWN.includes(name)) log(`${name.padEnd(20)} ${e.utc} ${e.t}`);
-log(run.valid ? "прогін дійсний; навантаження триває до T+60 (make load-stop — зупинити раніше)" : `прогін недійсний: ${run.problems.join("; ")}`);
+log(run.valid ? "прогін дійсний; навантаження триває до T+35 (make load-stop — зупинити раніше)" : `прогін недійсний: ${run.problems.join("; ")}`);
 save();

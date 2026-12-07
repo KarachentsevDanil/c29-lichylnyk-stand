@@ -75,7 +75,7 @@ tags:
 	@test -d "$(PRODUCT)/.git" || { echo "Немає репозиторію продукту в $(PRODUCT)"; exit 1; }
 	@sh ops/tags-json.sh "$(PRODUCT)" > run/tags.json
 
-# Сценарій інциденту: навантаження на 60 хв і оркестратор деплоїв. Один раз на кожен make up.
+# Сценарій інциденту: навантаження на 35 хв і оркестратор деплоїв. Один раз на кожен make up.
 scenario:
 	@test -s run/stand-id || { echo "Спочатку make up"; exit 1; }
 	@test ! -f run/scenario.json || { echo "Сценарій уже запускався на цьому стенді. Новий прогін: make reset && make up"; exit 1; }
